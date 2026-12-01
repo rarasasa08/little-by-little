@@ -56,6 +56,10 @@ img.px{image-rendering:pixelated;display:block}
 .grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);grid-template-areas:"g t" "k t";gap:18px;margin:12px 0 20px;align-items:start}
 .grid>.scene{grid-area:g}.grid>.timer{grid-area:t;position:sticky;top:12px}.grid>.tasks{grid-area:k}
 .timer .modes button{padding:0 6px;font-size:15px}
+.snd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:2px dotted var(--line)}
+.snd select.in{flex:1 1 120px;min-height:44px}.snd .btn{flex:none}
+.snd input[type=range]{flex:1 1 90px;accent-color:#6aa84f;height:28px}
+.snd .auto{font-size:14px;color:var(--soft);display:flex;gap:8px;align-items:center}.snd .auto input{width:20px;height:20px;accent-color:#6aa84f}
 .tasks ul{max-height:min(34vh,300px);overflow:auto}
 .card{background:var(--paper);color:var(--ink);border:4px solid var(--wood);border-radius:10px;padding:clamp(18px,2.4vw,28px);box-shadow:inset 0 0 0 3px #fff6e2,inset 0 0 0 6px #e8cf9c,0 6px 0 #0005}
 .card h2{margin:0 0 16px;font-size:18px;font-weight:400;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -66,7 +70,7 @@ img.px{image-rendering:pixelated;display:block}
 .modes button[aria-pressed=true],.btn,.tg[aria-pressed=true]{background:#6aa84f;color:#fff;border-color:#2f5a24;box-shadow:inset 0 -4px 0 #467f34,inset 0 2px 0 #9fd27a}
 .btn.ghost{background:#fbf0d6;color:var(--ink);border-color:var(--wood2);box-shadow:inset 0 -4px 0 #e2c793}
 .btn:active,.tg:active,.modes button:active{transform:translateY(2px)}
-.dial{container-type:inline-size;position:relative;width:min(230px,70vw);aspect-ratio:1;margin:22px auto 8px}
+.dial{container-type:inline-size;position:relative;width:min(230px,70vw);aspect-ratio:1;margin:12px auto 4px}
 .dial svg{width:100%;height:100%;transform:rotate(-90deg)}
 .dial .t{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
 .dial .t .dt{width:17cqw;height:17cqw;margin:0 auto 4px;image-rendering:pixelated}
@@ -232,6 +236,14 @@ body.zen .grid{grid-template-areas:"g t"}
         <button class="btn ghost" id="reset">Reset</button>
         <button class="btn ghost" id="skip">Skip</button>
       </div>
+      <div class="snd">
+        <select class="in" id="sndSel" aria-label="Focus sound">
+          <option value="rain">Rain</option><option value="forest">Forest</option><option value="fire">Fireplace</option><option value="brown">Brown noise</option><option value="piano">Soft piano</option>
+        </select>
+        <button class="btn ghost" id="sndBtn" type="button">Play</button>
+        <input type="range" id="sndVol" min="0" max="100" aria-label="Volume">
+        <label class="auto"><input type="checkbox" id="sndAuto"> Auto-play</label>
+      </div>
     </div>
 
     <div class="card tasks">
@@ -290,7 +302,7 @@ body.zen .grid{grid-template-areas:"g t"}
 <script>
 {
 const KEY='slow-garden-v1';
-const def={set:{focus:25,short:5,long:15,every:4,goal:6,read:10,ex:3},tags:[{n:'手札銷售',c:'#c0705a'},{n:'日常行政',c:'#7f93a8'},{n:'植人習作',c:'#6f9a5c'}],days:{},hab:{}};
+const def={set:{focus:25,short:5,long:15,every:4,goal:6,read:10,ex:3,snd:'rain',vol:55,auto:true},tags:[{n:'手札銷售',c:'#c0705a'},{n:'日常行政',c:'#7f93a8'},{n:'植人習作',c:'#6f9a5c'}],days:{},hab:{}};
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||def}catch(e){S=def}
 S.set=Object.assign({},def.set,S.set);S.tags=S.tags||def.tags;S.days=S.days||{};S.hab=S.hab||{};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -519,13 +531,41 @@ function paint(){const m=Math.floor(left/60),s=left%60;$('clock').textContent=`$
   grow();
   document.title=end?`${$('clock').textContent} · little by little`:'little by little'}
 function setMode(m){mode=m;stop();left=total();document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));paint()}
-function stop(){clearInterval(tick);end=null}
-function chime(){try{const c=new (window.AudioContext||window.webkitAudioContext)();[523,659,784].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+i*.18;o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.15,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.7)})}catch(e){}}
+function stop(){clearInterval(tick);end=null;if(sndAutoOn)sndStop()}
+function chime(){try{const c=ac();[523,659,784].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+i*.18;o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.15,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.7)})}catch(e){}}
+/* ---------- 專注音樂（瀏覽器即時合成） ---------- */
+let AC=null,master=null,sndOn=false,sndAutoOn=false,sndNodes=[],sndTimers=[];
+function ac(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.connect(AC.destination)}if(AC.state==='suspended')AC.resume();return AC}
+function noiseBuf(kind){const c=ac(),n=c.sampleRate*4,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);let l=0,p0=0,p1=0,p2=0;
+  for(let i=0;i<n;i++){const w=Math.random()*2-1;if(kind==='brown'){l=(l+.02*w)/1.02;d[i]=l*3.5}else if(kind==='pink'){p0=.99765*p0+w*.099;p1=.963*p1+w*.2965;p2=.57*p2+w*1.0526;d[i]=(p0+p1+p2+w*.1848)*.2}else d[i]=w}return b}
+function loop(kind,filt,freq,q,g){const c=ac(),s=c.createBufferSource();s.buffer=noiseBuf(kind);s.loop=true;const f=c.createBiquadFilter();f.type=filt;f.frequency.value=freq;f.Q.value=q;const gn=c.createGain();gn.gain.value=g;s.connect(f);f.connect(gn);gn.connect(master);s.start();sndNodes.push(s);return gn}
+function lfo(param,rate,depth){const c=ac(),o=c.createOscillator(),g=c.createGain();o.frequency.value=rate;g.gain.value=depth;o.connect(g);g.connect(param);o.start();sndNodes.push(o)}
+function every(min,max,fn){let t;const go=()=>{fn();t=setTimeout(go,min+Math.random()*(max-min));sndTimers[i]=t};const i=sndTimers.length;sndTimers.push(0);t=setTimeout(go,Math.random()*max);sndTimers[i]=t}
+function burst(freq,dur,g,type='highpass'){const c=ac(),s=c.createBufferSource(),n=Math.max(1,c.sampleRate*dur|0),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;s.buffer=b;const f=c.createBiquadFilter();f.type=type;f.frequency.value=freq;const gn=c.createGain();gn.gain.value=g;s.connect(f);f.connect(gn);gn.connect(master);s.start()}
+function chirp(){const c=ac(),t=c.currentTime,base=2200+Math.random()*1800,n=2+Math.random()*4|0;for(let k=0;k<n;k++){const o=c.createOscillator(),g=c.createGain(),t0=t+k*.13;o.type='sine';o.frequency.setValueAtTime(base,t0);o.frequency.exponentialRampToValueAtTime(base*(1.25+Math.random()*.3),t0+.08);g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.05,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.11);o.connect(g);g.connect(master);o.start(t0);o.stop(t0+.13)}}
+let verb=null;function reverb(){const c=ac();if(verb)return verb;verb=c.createConvolver();const n=c.sampleRate*2.6,b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3}verb.buffer=b;const g=c.createGain();g.gain.value=.5;verb.connect(g);g.connect(master);return verb}
+const PENTA=[261.63,293.66,329.63,392,440,523.25,587.33,659.25,783.99,880];
+function note(f,g=.12,len=3.2){const c=ac(),t=c.currentTime,dry=c.createGain();dry.gain.value=.6;dry.connect(master);
+  for(const[mul,type,amp]of [[1,'sine',1],[2,'sine',.18],[1,'triangle',.25]]){const o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.value=f*mul;e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g*amp,t+.015);e.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(e);e.connect(dry);e.connect(reverb());o.start(t);o.stop(t+len+.1)}}
+function sndPlay(){sndStop();const c=ac();master.gain.setValueAtTime(0,c.currentTime);master.gain.linearRampToValueAtTime(S.set.vol/100*.9,c.currentTime+1.5);const k=S.set.snd;
+  if(k==='rain'){loop('pink','lowpass',3500,.3,.55);const hi=loop('white','highpass',5000,.5,.06);lfo(hi.gain,.15,.02);every(40,160,()=>burst(2500+Math.random()*3000,.02,.08));every(3000,9000,()=>burst(300,.5,.12,'lowpass'))}
+  if(k==='forest'){const w=loop('brown','lowpass',500,.5,.5);lfo(w.gain,.07,.25);loop('pink','bandpass',1800,.6,.04);every(2500,7000,chirp);every(5000,14000,()=>burst(1200,.25,.05,'bandpass'))}
+  if(k==='fire'){loop('brown','lowpass',700,.4,.6);every(60,420,()=>burst(1800+Math.random()*2500,.006+Math.random()*.02,.25+Math.random()*.35));every(1500,5000,()=>burst(400,.35,.15,'lowpass'))}
+  if(k==='brown'){loop('brown','lowpass',900,.3,.7)}
+  if(k==='piano'){loop('pink','lowpass',1200,.3,.04);let i=4;every(1100,2600,()=>{i=Math.max(0,Math.min(PENTA.length-1,i+(Math.random()*5|0)-2));note(PENTA[i]);if(Math.random()<.25)note(PENTA[Math.max(0,i-3)]/2,.08,4.5)})}
+  sndOn=true;$('sndBtn').textContent='Stop'}
+function sndStop(){sndTimers.forEach(clearTimeout);sndTimers=[];sndNodes.forEach(n=>{try{n.stop()}catch(e){}});sndNodes=[];sndOn=false;sndAutoOn=false;if($('sndBtn'))$('sndBtn').textContent='Play'}
+$('sndSel').value=S.set.snd;$('sndVol').value=S.set.vol;$('sndAuto').checked=S.set.auto;
+$('sndSel').onchange=e=>{S.set.snd=e.target.value;save();if(sndOn){const a=sndAutoOn;sndPlay();sndAutoOn=a}};
+$('sndVol').oninput=e=>{S.set.vol=+e.target.value;save();if(AC&&sndOn)master.gain.setTargetAtTime(S.set.vol/100*.9,AC.currentTime,.1)};
+$('sndAuto').onchange=e=>{S.set.auto=e.target.checked;save()};
+$('sndBtn').onclick=()=>{if(sndOn)sndStop();else{sndPlay();sndAutoOn=false}};
 function finish(){stop();chime();
   if(mode==='focus'){const d=day(today());d.ripe=(d.ripe||0)+1;d.min+=S.set.focus;const a=d.tasks.find(t=>t.id===active);if(a)a.tom++;streakN++;
     const lg=streakN%S.set.every===0;setMode(lg?'long':'short');render();paint()}
   else setMode('focus')}
 $('go').onclick=()=>{if(end){stop();paint();return}
+  if(mode==='focus'&&S.set.auto&&!sndOn){sndPlay();sndAutoOn=true}
   end=Date.now()+left*1000;tick=setInterval(()=>{left=Math.max(0,Math.round((end-Date.now())/1000));paint();if(!left)finish()},250);paint()};
 $('reset').onclick=()=>{stop();left=total();paint()};
 $('skip').onclick=()=>setMode(mode==='focus'?'short':'focus');
